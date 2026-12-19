@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>EidWise dashboard</title>
+<style>
+:root{--bg:#FBF6EA;--s:#fff;--t:#1B2B25;--m:#4F6358;--b:#0F4C3A;--g:#A87B1E;--l:#E3D8BC;--bt:#FBF6EA;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0C1A15;--s:#14251E;--t:#F1EBDA;--m:#B5C4BB;--b:#E2BE6A;--g:#E2BE6A;--l:#284237;--bt:#0C1A15;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,sans-serif}
+.w{max-width:1100px;margin:0 auto;padding:16px 20px 48px}
+header{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:16px}
+h1{font:600 34px/1 Georgia,serif;margin:0;color:var(--b)}h2{font-size:16px;margin:0 0 8px}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+.bt{background:var(--b);color:var(--bt);border:0;border-radius:999px;padding:8px 16px;min-height:40px;font-weight:600}
+.gh{background:none;color:var(--t);border:1.5px solid var(--l);border-radius:999px;padding:8px 14px;min-height:40px}
+.ch[aria-pressed=true]{background:var(--b);color:var(--bt);border-color:var(--b)}
+.c{background:var(--s);border:1px solid var(--l);border-radius:16px;padding:16px;margin-bottom:16px}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
+.kp div{background:var(--s);border:1px solid var(--l);border-radius:16px;padding:14px 16px}.kp b{display:block;font-size:26px}
+small{color:var(--m)}
+.tl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+input,select{background:var(--bg);border:1.5px solid var(--l);border-radius:10px;padding:8px 10px;min-height:40px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--l);vertical-align:top}
+.tw{overflow-x:auto}label{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-weight:500}
+dialog{background:var(--s);color:var(--t);border:1px solid var(--l);border-radius:16px}
+:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+</style></head><body><div class="w">
+<header><h1>EidWise dashboard</h1>
+<div id="bar" hidden><button class="gh" id="rf">Refresh</button> <button class="gh" id="st">Settings</button> <button class="gh" id="ex">Export CSV</button> <button class="gh" id="so">Sign out</button></div></header>
+
+<form class="c" id="setup">
+<h2>Connect your sheet</h2>
+<p><small>Paste the web app URL from Google Apps Script and the access code you set in the script. The code is asked again each time you open the page.</small></p>
+<label>Web app URL<input id="u" type="url" placeholder="https://script.google.com/macros/s/.../exec" required></label>
+<label>Access code<input id="c" type="password" autocomplete="current-password" required></label>
+<button class="bt" type="submit">Connect</button>
+</form>
+
+<div id="app" hidden>
+<div class="kp" id="kp"></div>
+<div class="c"><h2>Revenue, last 14 days</h2><div id="ch"></div></div>
+<div class="tl"><span id="chips"></span><input id="q" type="search" placeholder="Search name, phone or item" aria-label="Search orders"></div>
+<div class="c tw"><table><thead><tr><th>Date</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th></tr></thead><tbody id="tb"></tbody></table></div>
+</div>
+<p id="msg" role="status"><small></small></p>
+
+<dialog id="dg"><form method="dialog" id="sf"><h2>Cost settings</h2>
+<p><small>Used only to estimate profit on this page.</small></p>
+<label>Supplier price per item (₦)<input id="k1" type="number" min="0" step="1"></label>
+<label>Extra delivery cost per item (₦)<input id="k2" type="number" min="0" step="1"></label>
+<button class="bt" type="submit">Save</button> <button class="gh" type="button" id="k3">Cancel</button></form></dialog>
+</div>
+<script>
+const $=i=>document.getElementById(i),N=n=>'₦'+Math.round(n).toLocaleString('en-NG'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ST=['Paid','Ordered','Shipped','Delivered','Cancelled'];
+const get=(s,k,d)=>{try{return JSON.parse(s.getItem(k))??d}catch(e){return d}};
+let rows=[],flt='All',url=localStorage.getItem('ew-url')||'',code=sessionStorage.getItem('ew-code')||'',cfg=get(localStorage,'ew-cfg',{cost:4122,ship:0});
+const fee=a=>Math.min(2000,.015*a+(a<2500?0:100)),profit=o=>o.total-fee(o.total)-o.qty*(cfg.cost+cfg.ship);
+const say=t=>{$('msg').firstChild.textContent=t};
+const view=()=>{const on=!!(url&&code);$('setup').hidden=on;$('app').hidden=!on;$('bar').hidden=!on};
+const post=b=>fetch(url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify(b)}).catch(()=>say('Could not send the update.'));
+async function load(){
+try{const r=await fetch(url+'?code='+encodeURIComponent(code)),d=await r.json();
+if(d.error){say(d.error==='denied'?'Access code not accepted.':'Error: '+d.error);if(d.error==='denied')out();return}
+rows=d.orders.map(o=>({...o,ref:String(o.ref),total:+o.total||0,qty:+o.qty||1,t:new Date(o.time)})).sort((a,b)=>b.t-a.t);
+draw();say('Updated '+new Date().toLocaleTimeString())}
+catch(e){say('Could not reach your sheet. Check the web app URL and that it is deployed for Anyone.')}}
+function draw(){
+const ok=rows.filter(o=>o.status!=='Cancelled'),rev=ok.reduce((a,o)=>a+o.total,0),pf=ok.reduce((a,o)=>a+profit(o),0),todo=rows.filter(o=>o.status==='Paid').length;
+$('kp').innerHTML=[['Orders',ok.length],['Revenue',N(rev)],['Estimated profit',N(pf)],['Paid, not yet ordered from supplier',todo]].map(k=>`<div><small>${k[0]}</small><b>${k[1]}</b></div>`).join('');
+const days=[...Array(14)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-13+i);return d}),key=d=>d.toLocaleDateString('en-CA'),sum={};
+ok.forEach(o=>{const k=key(o.t);sum[k]=(sum[k]||0)+o.total});
+const mx=Math.max(1,...days.map(d=>sum[key(d)]||0));
+$('ch').innerHTML=`<svg viewBox="0 0 560 140" width="100%" role="img" aria-label="Revenue for the last 14 days">${days.map((d,i)=>{const v=sum[key(d)]||0,h=v/mx*100;return `<rect x="${i*40+6}" y="${105-h}" width="28" height="${Math.max(h,v?2:0)}" rx="4" fill="var(--b)"><title>${d.toLocaleDateString('en-NG',{day:'numeric',month:'short'})}: ${N(v)}</title></rect><text x="${i*40+20}" y="125" font-size="11" text-anchor="middle" fill="var(--m)">${d.getDate()}</text>`}).join('')}</svg>`;
+$('chips').innerHTML=['All',...ST].map(s=>`<button class="gh ch" data-f="${s}" aria-pressed="${s===flt}">${s} ${s==='All'?rows.length:rows.filter(o=>o.status===s).length}</button>`).join(' ');
+const q=$('q').value.toLowerCase(),list=rows.filter(o=>(flt==='All'||o.status===flt)&&[o.name,o.phone,o.items,o.ref].join(' ').toLowerCase().includes(q));
+$('tb').innerHTML=list.length?list.map(o=>`<tr><td>${o.t.toLocaleDateString('en-NG',{day:'numeric',month:'short'})}<br><small>${o.t.toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit'})}</small></td><td><b>${esc(o.name)}</b><br><small>${esc(o.phone)}</small><details><summary>Delivery details</summary>${esc(o.address)}<br><button class="gh" data-cp="${esc(o.ref)}">Copy for supplier</button></details></td><td>${esc(o.items)}</td><td>${N(o.total)}</td><td><select data-ref="${esc(o.ref)}" aria-label="Status of order ${esc(o.ref)}">${ST.map(s=>`<option${s===o.status?' selected':''}>${s}</option>`).join('')}</select></td></tr>`).join(''):'<tr><td colspan="5">No orders to show.</td></tr>'}
+function out(){code='';sessionStorage.removeItem('ew-code');view()}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+if(b.dataset.f){flt=b.dataset.f;draw()}
+else if(b.dataset.cp){const o=rows.find(x=>x.ref===b.dataset.cp);navigator.clipboard.writeText([o.name,o.phone,o.address].join('\n')).then(()=>say('Delivery details copied.'),()=>say('Copy failed. Select the text instead.'))}});
+$('tb').addEventListener('change',e=>{const s=e.target.closest('select');if(!s)return;const o=rows.find(x=>x.ref===s.dataset.ref);o.status=s.value;draw();post({action:'status',code,ref:o.ref,status:o.status});setTimeout(load,2500)});
+$('q').addEventListener('input',draw);
+$('setup').onsubmit=e=>{e.preventDefault();const u=$('u').value.trim();if(!/^https:\/\/script\.google\.com\//.test(u)){say('Paste the web app URL from Apps Script. It starts with https://script.google.com/');return}
+url=u;code=$('c').value;localStorage.setItem('ew-url',u);sessionStorage.setItem('ew-code',code);view();load()};
+$('rf').onclick=load;$('so').onclick=out;
+$('st').onclick=()=>{$('k1').value=cfg.cost;$('k2').value=cfg.ship;$('dg').showModal()};
+$('k3').onclick=()=>$('dg').close();
+$('sf').onsubmit=()=>{cfg={cost:+$('k1').value||0,ship:+$('k2').value||0};localStorage.setItem('ew-cfg',JSON.stringify(cfg));draw()};
+$('ex').onclick=()=>{const h=['time','ref','name','phone','email','address','items','qty','total','status'],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',csv=[h.join(','),...rows.map(o=>h.map(k=>q(k==='time'?o.t.toISOString():o[k])).join(','))].join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='eidwise-orders.csv';a.click()};
+$('u').value=url;view();if(url&&code)load();
+setInterval(()=>{if(url&&code&&!document.hidden)load()},60000);
+</script></body></html>
