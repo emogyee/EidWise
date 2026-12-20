@@ -15,6 +15,7 @@
         --b: #0f4c3a;
         --g: #a87b1e;
         --l: #e3d8bc;
+        --art: #f1e7cc;
         --bt: #fbf6ea;
         color-scheme: light;
       }
@@ -27,12 +28,31 @@
           --b: #e2be6a;
           --g: #e2be6a;
           --l: #284237;
+          --art: #1b3128;
           --bt: #0c1a15;
           color-scheme: dark;
         }
       }
       * {
         box-sizing: border-box;
+        scrollbar-width: thin;
+        scrollbar-color: var(--g) var(--art);
+      }
+      *::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      *::-webkit-scrollbar-track {
+        background: var(--art);
+        border-radius: 999px;
+      }
+      *::-webkit-scrollbar-thumb {
+        background: var(--g);
+        border: 2px solid var(--art);
+        border-radius: 999px;
+      }
+      *::-webkit-scrollbar-thumb:hover {
+        background: var(--b);
       }
       body {
         margin: 0;
@@ -287,13 +307,34 @@
               placeholder="Lighting, Hanging, Table, Gifts…" /></label
           ><datalist id="cl"></datalist>
           <label
-            >Price in naira (₦)<input
+            >Supplier price per item (₦)<input
+              id="supplier"
+              type="number"
+              min="0"
+              step="0.01"
+          /></label>
+          <label
+            >Supplier currency<select id="supplier-currency">
+              <option value="NGN">Naira (₦)</option>
+              <option value="USD">US dollars (USD)</option>
+            </select></label
+          >
+          <label
+            >Shipping price per item (₦)<input
+              id="ship-cost"
+              type="number"
+              min="0"
+              step="1"
+          /></label>
+          <label
+            >Selling price in naira (₦)<input
               id="pr"
               type="number"
               min="0"
               step="1"
               required
-          /></label>
+              readonly
+          /><small id="price-note">Enter both costs to calculate the selling price.</small></label>
           <label>Description<textarea id="ds" rows="3"></textarea></label>
           <label
             >Status<select id="st">
@@ -362,7 +403,11 @@
         code = sessionStorage.getItem("ew-code") || "",
         rows = [],
         cur = 0,
-        ph = [];
+        ph = [],
+        usdNgnRate = null,
+        usdNgnUpdated = null,
+        usdNgnNextUpdate = 0,
+        usdNgnPromise = null;
       const say = (t) => {
           $("msg").firstChild.textContent = t;
         },
@@ -425,12 +470,125 @@
           )
           .join("");
       }
+      async function getUsdNgnRate() {
+        if (usdNgnRate && Date.now() < usdNgnNextUpdate) return usdNgnRate;
+        if (!usdNgnPromise) {
+          usdNgnPromise = (async () => {
+            const r = await fetch("https://open.er-api.com/v6/latest/USD");
+            if (!r.ok)
+              throw new Error("Exchange-rate service returned HTTP " + r.status);
+            const d = await r.json(),
+              rate = d && d.rates && d.rates.NGN;
+            if (
+              d.result !== "success" ||
+              d.base_code !== "USD" ||
+              !Number.isFinite(rate) ||
+              rate <= 0
+            )
+              throw new Error("A valid USD/NGN exchange rate was not returned.");
+            usdNgnRate = rate;
+            usdNgnUpdated = d.time_last_update_utc || null;
+            const nextUpdate = Number(d.time_next_update_unix);
+            usdNgnNextUpdate =
+              Number.isFinite(nextUpdate) && nextUpdate * 1000 > Date.now()
+                ? nextUpdate * 1000
+                : Date.now() + 60 * 60 * 1000;
+            return rate;
+          })();
+        }
+        try {
+          return await usdNgnPromise;
+        } finally {
+          usdNgnPromise = null;
+        }
+      }
+      function calculatePrice() {
+        const supplier = $("supplier").value;
+        const shipping = $("ship-cost").value;
+        if (supplier === "" || shipping === "") {
+          $("price-note").textContent =
+            "Enter both costs to calculate the selling price.";
+          return false;
+        }
+        const supplierPrice = Number(supplier);
+        const shippingPrice = Number(shipping);
+        if (
+          !Number.isFinite(supplierPrice) ||
+          !Number.isFinite(shippingPrice) ||
+          supplierPrice < 0 ||
+          shippingPrice < 0
+        ) {
+          $("price-note").textContent = "Costs must be zero or more.";
+          return false;
+        }
+        const currency = $("supplier-currency").value;
+        if (currency === "USD" && !usdNgnRate) {
+          $("price-note").textContent =
+            "A live USD/NGN rate is required to calculate this price.";
+          return false;
+        }
+        const supplierNaira =
+          supplierPrice * (currency === "USD" ? usdNgnRate : 1);
+        const price = Math.round(
+          supplierNaira + shippingPrice + supplierNaira * 0.17,
+        );
+        $("pr").value = price;
+        const rateNote =
+          currency === "USD"
+            ? " at $1 = ₦" +
+              usdNgnRate.toLocaleString("en-NG", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              }) +
+              (usdNgnUpdated
+                ? " (updated " +
+                  new Date(usdNgnUpdated).toLocaleDateString("en-NG") +
+                  ")."
+                : ".")
+            : "";
+        $("price-note").textContent =
+          (currency === "USD"
+            ? "USD supplier converted to naira + shipping + 17% of converted supplier"
+            : "Supplier + shipping + 17% of supplier") +
+          rateNote +
+          "; rounded to the nearest ₦.";
+        return true;
+      }
+      async function updatePrice() {
+        if ($("supplier").value === "" || $("ship-cost").value === "")
+          return calculatePrice();
+        if (
+          $("supplier-currency").value === "USD" &&
+          (!usdNgnRate || Date.now() >= usdNgnNextUpdate)
+        ) {
+          $("price-note").textContent = "Loading the current USD/NGN rate…";
+          try {
+            await getUsdNgnRate();
+          } catch (e) {
+            usdNgnRate = null;
+            usdNgnUpdated = null;
+            usdNgnNextUpdate = 0;
+            console.error("Could not load the USD/NGN rate:", e);
+            $("price-note").textContent =
+              "Live USD/NGN rate unavailable. Try again or choose naira.";
+            return false;
+          }
+        }
+        return calculatePrice();
+      }
       function form(p) {
         cur = p ? +p.id : 0;
         $("ft").textContent = p ? "Edit product" : "New product";
         $("nm").value = p ? p.name : "";
         $("ct").value = p ? p.category : "";
+        $("supplier").value =
+          p && p.supplierPrice != null ? p.supplierPrice : "";
+        $("ship-cost").value =
+          p && p.shippingPrice != null ? p.shippingPrice : "";
+        $("supplier-currency").value =
+          p && p.supplierCurrency === "USD" ? "USD" : "NGN";
         $("pr").value = p ? p.price : "";
+        updatePrice();
         $("ds").value = p ? p.description : "";
         $("st").value = p ? p.status : "Active";
         $("ar").value = p ? p.art : "gift";
@@ -494,8 +652,22 @@
           rph();
         }
       };
+      $("supplier").oninput = updatePrice;
+      $("ship-cost").oninput = updatePrice;
+      $("supplier-currency").onchange = updatePrice;
       $("pf").onsubmit = async (e) => {
         e.preventDefault();
+        const hasSupplier = $("supplier").value !== "";
+        const hasShipping = $("ship-cost").value !== "";
+        if (hasSupplier !== hasShipping) {
+          say("Enter both supplier and shipping prices.");
+          return;
+        }
+        if (!cur && !hasSupplier) {
+          say("Enter supplier and shipping prices to calculate the selling price.");
+          return;
+        }
+        if (hasSupplier && !(await updatePrice())) return;
         $("sv").disabled = true;
         try {
           const photos = [];
@@ -520,6 +692,11 @@
               name: $("nm").value.trim(),
               category: $("ct").value.trim(),
               price: +$("pr").value || 0,
+              supplierPrice: hasSupplier ? +$("supplier").value : undefined,
+              shippingPrice: hasShipping ? +$("ship-cost").value : undefined,
+              supplierCurrency: hasSupplier
+                ? $("supplier-currency").value
+                : undefined,
               description: $("ds").value.trim(),
               photos,
               art: $("ar").value,
