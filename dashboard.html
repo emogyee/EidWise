@@ -49,7 +49,7 @@ dialog{background:var(--s);color:var(--t);border:1px solid var(--l);border-radiu
 </div>
 <script>
 const $=i=>document.getElementById(i),N=n=>'₦'+Math.round(n).toLocaleString('en-NG'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const ST=['Paid','Ordered','Shipped','Delivered','Cancelled'];
+const ST=['Awaiting payment','Paid','Ordered','Shipped','Delivered','Cancelled'];
 const get=(s,k,d)=>{try{return JSON.parse(s.getItem(k))??d}catch(e){return d}};
 let rows=[],flt='All',url=localStorage.getItem('ew-url')||'',code=sessionStorage.getItem('ew-code')||'',cfg=get(localStorage,'ew-cfg',{cost:4122,ship:0});
 const fee=a=>Math.min(2000,.015*a+(a<2500?0:100)),profit=o=>o.total-fee(o.total)-o.qty*(cfg.cost+cfg.ship);
@@ -63,8 +63,8 @@ rows=d.orders.map(o=>({...o,ref:String(o.ref),total:+o.total||0,qty:+o.qty||1,t:
 draw();say('Updated '+new Date().toLocaleTimeString())}
 catch(e){say('Could not reach your sheet. Check the web app URL and that it is deployed for Anyone.')}}
 function draw(){
-const ok=rows.filter(o=>o.status!=='Cancelled'),rev=ok.reduce((a,o)=>a+o.total,0),pf=ok.reduce((a,o)=>a+profit(o),0),todo=rows.filter(o=>o.status==='Paid').length;
-$('kp').innerHTML=[['Orders',ok.length],['Revenue',N(rev)],['Estimated profit',N(pf)],['Paid, not yet ordered from supplier',todo]].map(k=>`<div><small>${k[0]}</small><b>${k[1]}</b></div>`).join('');
+const ok=rows.filter(o=>o.status!=='Cancelled'&&o.status!=='Awaiting payment'),rev=ok.reduce((a,o)=>a+o.total,0),pf=ok.reduce((a,o)=>a+profit(o),0),todo=rows.filter(o=>o.status==='Paid').length,wait=rows.filter(o=>o.status==='Awaiting payment').length;
+$('kp').innerHTML=[['Orders',ok.length],['Revenue',N(rev)],['Estimated profit',N(pf)],['Paid, not yet ordered from supplier',todo],['Awaiting payment',wait]].map(k=>`<div><small>${k[0]}</small><b>${k[1]}</b></div>`).join('');
 const days=[...Array(14)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-13+i);return d}),key=d=>d.toLocaleDateString('en-CA'),sum={};
 ok.forEach(o=>{const k=key(o.t);sum[k]=(sum[k]||0)+o.total});
 const mx=Math.max(1,...days.map(d=>sum[key(d)]||0));

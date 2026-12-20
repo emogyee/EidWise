@@ -81,6 +81,8 @@ footer{margin-top:64px;border-top:1px solid var(--line);padding:28px 0;color:var
 .small{font-size:13px;color:var(--muted);margin:0}
 .msg{background:var(--art);border-radius:12px;padding:12px;font-size:14px}
 .dr.co{overflow-y:auto}
+#pi{line-height:1.7}
+#pi .btn{min-height:36px;padding:4px 14px;font-size:14px;margin:4px 6px 4px 0}
 .dr.co .items,.dr.co #co{display:none}
 .fm{display:none;flex-direction:column;gap:10px;margin-bottom:6px}
 .dr.co .fm{display:flex}
@@ -117,12 +119,14 @@ footer{margin-top:64px;border-top:1px solid var(--line);padding:28px 0;color:var
 <div class="ft">
 <div class="sub"><span>Subtotal</span><span id="sub">$0.00</span></div>
 <p class="small">Delivery is arranged after you order.</p>
+<div class="msg" id="pi" hidden></div>
 <div class="msg" id="msg" hidden></div>
 <form class="fm" id="fm">
 <label>Full name<input name="name" autocomplete="name" required></label>
 <label>Email<input name="email" type="email" autocomplete="email" required></label>
 <label>Phone number<input name="phone" type="tel" autocomplete="tel" required></label>
 <label>Delivery address, city and state<input name="addr" autocomplete="street-address" required></label>
+<p class="small" id="pn"></p>
 <button class="btn" type="submit" id="pay">Pay</button>
 <button class="btn ghost" type="button" id="bk">Back to cart</button>
 </form>
@@ -145,7 +149,8 @@ const P=[
 {id:1,n:'13 ft gold twinkle star garland',c:'Hanging',p:10000,d:'Glitter stars and moons on a 13 ft hanging string, for Eid, Ramadan, birthdays and baby showers.',a:'garland',i:true}
 ];
 const $=i=>document.getElementById(i), m=n=>'₦'+n.toLocaleString('en-NG');
-const CFG={key:'pk_test_REPLACE_WITH_YOUR_PUBLIC_KEY',cur:'NGN',log:'https://script.google.com/macros/s/AKfycbzaUPEOlErYgEC_EhnddbjxLuBpIZ3unH9ZKJZuR7e7Tf-7bj8xeqsb1XCtQ5HbYmpKvw/exec'};
+const CFG={key:'#-password-for-dropshipping-#',cur:'NGN',log:'https://script.google.com/macros/s/AKfycbzaUPEOlErYgEC_EhnddbjxLuBpIZ3unH9ZKJZuR7e7Tf-7bj8xeqsb1XCtQ5HbYmpKvw/exec',pay:'transfer',bank:{bank:'Opay',acct:'8024951965',name:'MUTAWAKKIL GBEKELOLUWA OLUBAJO',whatsapp:'2348024951965'}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let cart={}, f='All', last=null;
 try{const s=JSON.parse(localStorage.getItem('ew-cart')||'{}');P.forEach(x=>{if(Number.isInteger(s[x.id])&&s[x.id]>0)cart[x.id]=Math.min(s[x.id],99)})}catch(e){}
 const save=()=>{try{localStorage.setItem('ew-cart',JSON.stringify(cart))}catch(e){}};
@@ -170,7 +175,8 @@ if(d.f){f=d.f;shop();ticks()}
 else if(d.go){slide(t.closest('[data-sl]'),+d.go,true)}
 else if(d.dot){slide(t.closest('[data-sl]'),+d.dot,true,true)}
 else if(d.pp){const s=t.closest('[data-sl]');s._p=!s._p;s._u=s._p;t.textContent=s._p?'▶':'❚❚';t.setAttribute('aria-label',s._p?'Play slideshow':'Pause slideshow')}
-else if(d.add){cart[d.add]=Math.min((cart[d.add]||0)+1,99);draw();open()}
+else if(d.copy){navigator.clipboard.writeText(d.copy).then(()=>say('Account number copied.'),()=>say('Copy failed. Select the number instead.'))}
+else if(d.add){$('pi').hidden=true;cart[d.add]=Math.min((cart[d.add]||0)+1,99);draw();open()}
 else if(d.inc){cart[d.inc]=Math.min(cart[d.inc]+1,99);draw()}
 else if(d.dec){cart[d.dec]--;if(cart[d.dec]<1)delete cart[d.dec];draw()}
 else if(d.rm){delete cart[d.rm];draw()}
@@ -178,12 +184,22 @@ else if(d.rm){delete cart[d.rm];draw()}
 $('open').onclick=open;$('close').onclick=close;$('ov').onclick=close;
 const total=()=>Object.keys(cart).reduce((s,i)=>s+cart[i]*P.find(y=>y.id==i).p,0);
 const say=t=>{$('msg').textContent=t;$('msg').hidden=false};
-$('co').onclick=()=>{$('msg').hidden=true;$('pay').textContent='Pay '+m(total());$('dr').classList.add('co')};
+$('co').onclick=()=>{$('msg').hidden=true;$('pay').textContent=(CFG.pay==='transfer'?'Place order ':'Pay ')+m(total());$('pn').textContent=CFG.pay==='transfer'?'You will pay by bank transfer after you place your order. We confirm your order once the payment arrives.':'';$('dr').classList.add('co')};
 $('bk').onclick=()=>{$('dr').classList.remove('co')};
 $('fm').onsubmit=e=>{
 e.preventDefault();
 const v=Object.fromEntries(new FormData($('fm'))),t=total();
 if(!t)return;
+if(CFG.pay==='transfer'){
+const b=CFG.bank;
+if(!b.acct){say('Bank transfer details are not set up yet. Add them to CFG.bank at the top of the script.');return}
+const ref='EW'+Date.now().toString().slice(-8),its=Object.keys(cart).map(i=>cart[i]+' x '+P.find(y=>y.id==i).n).join(', '),qty=Object.values(cart).reduce((a,c)=>a+c,0);
+if(CFG.log)fetch(CFG.log,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'add',status:'Awaiting payment',ref:ref,name:v.name,phone:v.phone,email:v.email,address:v.addr,items:its,qty:qty,total:t})}).catch(function(){});
+const wa=String(b.whatsapp||'').replace(/\D/g,''),txt=encodeURIComponent('Hello EidWise, I placed order '+ref+' ('+its+', '+m(t)+'). Name: '+v.name+'. Delivery address: '+v.addr+'. I have paid.');
+cart={};draw();$('fm').reset();$('dr').classList.remove('co');$('msg').hidden=true;
+$('pi').innerHTML='<b>Thank you! Order '+ref+' is saved.</b><br>To complete it, send <b>'+m(t)+'</b> by bank transfer to:<br>Bank: '+esc(b.bank)+'<br>Account number: <b>'+esc(b.acct)+'</b><br>Account name: '+esc(b.name)+'<br>Use <b>'+ref+'</b> as the payment reference. We confirm your order once the payment arrives.<br><button class="btn ghost" data-copy="'+esc(b.acct)+'">Copy account number</button>'+(wa?'<a class="btn" href="https://wa.me/'+wa+'?text='+txt+'" target="_blank" rel="noopener">Send proof on WhatsApp</a>':'');
+$('pi').hidden=false;
+return}
 if(typeof PaystackPop==='undefined'){say('The payment window could not load. Check your connection and try again.');return}
 if(CFG.key.includes('REPLACE')){say('Payments are not switched on yet. Add your Paystack public key to CFG at the top of the script.');return}
 const items=Object.keys(cart).map(i=>cart[i]+' x '+P.find(y=>y.id==i).n).join(', ');
