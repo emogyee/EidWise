@@ -106,6 +106,7 @@ footer{margin-top:64px;border-top:1px solid var(--line);padding:28px 0;color:var
 
 <section id="shop">
 <h2>Shop Eid decor</h2>
+<p class="note" id="cn" hidden></p>
 <div class="chips" id="chips" role="group" aria-label="Filter products"></div>
 <div class="grid" id="grid"></div>
 </section>
@@ -148,14 +149,15 @@ const IMGS=[["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAY
 const P=[
 {id:1,n:'13 ft gold twinkle star garland',c:'Hanging',p:10000,d:'Glitter stars and moons on a 13 ft hanging string, for Eid, Ramadan, birthdays and baby showers.',a:'garland',i:true}
 ];
-const $=i=>document.getElementById(i), m=n=>'₦'+n.toLocaleString('en-NG');
-const CFG={key:'#-password-for-dropshipping-#',cur:'NGN',log:'https://script.google.com/macros/s/AKfycbzaUPEOlErYgEC_EhnddbjxLuBpIZ3unH9ZKJZuR7e7Tf-7bj8xeqsb1XCtQ5HbYmpKvw/exec',pay:'transfer',bank:{bank:'Opay',acct:'8024951965',name:'MUTAWAKKIL GBEKELOLUWA OLUBAJO',whatsapp:'2348024951965'}};
+const $=i=>document.getElementById(i), ng=n=>'₦'+n.toLocaleString('en-NG'),m=n=>CFG.show==='USD'?'$'+(n/CFG.rate).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):ng(n);
+const CFG={key:'pk_test_6b3ff5d009317e79c722055b2f10c843d2171100',cur:'NGN',show:'USD',rate:1400,log:'https://script.google.com/macros/s/AKfycbzaUPEOlErYgEC_EhnddbjxLuBpIZ3unH9ZKJZuR7e7Tf-7bj8xeqsb1XCtQ5HbYmpKvw/exec',pay:'paystack',bank:{bank:'',acct:'',name:'',whatsapp:''}};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let cart={}, f='All', last=null;
 try{const s=JSON.parse(localStorage.getItem('ew-cart')||'{}');P.forEach(x=>{if(Number.isInteger(s[x.id])&&s[x.id]>0)cart[x.id]=Math.min(s[x.id],99)})}catch(e){}
 const save=()=>{try{localStorage.setItem('ew-cart',JSON.stringify(cart))}catch(e){}};
 function shop(){
 const cats=['All',...new Set(P.map(x=>x.c))];
+$('cn').hidden=CFG.show!=='USD';$('cn').textContent='Prices are shown in US dollars for reference. You pay in naira, at about ₦'+CFG.rate.toLocaleString('en-NG')+' to $1.';
 $('chips').style.display=cats.length<3?'none':'';
 $('chips').innerHTML=cats.map(c=>`<button class="chip" data-f="${c}" aria-pressed="${c===f}">${c}</button>`).join('');
 $('grid').innerHTML=P.filter(x=>f==='All'||x.c===f).map(x=>`<article class="card"><div class="art">${x.i?`<div class="sl" data-sl role="group" aria-roledescription="carousel" aria-label="${x.n} photos" tabindex="0"><div class="tk">${IMGS.map((s,j)=>`<img src="${s[0]}" alt="${s[1]}"${j?' loading="lazy"':''}>`).join('')}</div><button class="sa pv" data-go="-1" aria-label="Previous photo">‹</button><button class="sa nx" data-go="1" aria-label="Next photo">›</button><button class="sp" data-pp aria-label="Pause slideshow">❚❚</button><div class="dots">${IMGS.map((s,j)=>`<button data-dot="${j}" aria-label="Show photo ${j+1}"${j?'':' aria-current="true"'}></button>`).join('')}</div></div>`:ART[x.a]}</div><div class="cb"><h3>${x.n}</h3><p>${x.d}</p><div class="pr"><strong>${m(x.p)}</strong><button class="btn" data-add="${x.id}" aria-label="Add ${x.n} to cart">Add to cart</button></div></div></article>`).join('');
@@ -184,7 +186,7 @@ else if(d.rm){delete cart[d.rm];draw()}
 $('open').onclick=open;$('close').onclick=close;$('ov').onclick=close;
 const total=()=>Object.keys(cart).reduce((s,i)=>s+cart[i]*P.find(y=>y.id==i).p,0);
 const say=t=>{$('msg').textContent=t;$('msg').hidden=false};
-$('co').onclick=()=>{$('msg').hidden=true;$('pay').textContent=(CFG.pay==='transfer'?'Place order ':'Pay ')+m(total());$('pn').textContent=CFG.pay==='transfer'?'You will pay by bank transfer after you place your order. We confirm your order once the payment arrives.':'';$('dr').classList.add('co')};
+$('co').onclick=()=>{$('msg').hidden=true;$('pay').textContent=(CFG.pay==='transfer'?'Place order ':'Pay ')+ng(total());$('pn').textContent=CFG.pay==='transfer'?'You will pay by bank transfer after you place your order. We confirm your order once the payment arrives.':(CFG.show==='USD'?'You will be charged '+ng(total())+' (about '+m(total())+'). Your bank converts the amount at its own rate.':'');$('dr').classList.add('co')};
 $('bk').onclick=()=>{$('dr').classList.remove('co')};
 $('fm').onsubmit=e=>{
 e.preventDefault();
@@ -195,9 +197,9 @@ const b=CFG.bank;
 if(!b.acct){say('Bank transfer details are not set up yet. Add them to CFG.bank at the top of the script.');return}
 const ref='EW'+Date.now().toString().slice(-8),its=Object.keys(cart).map(i=>cart[i]+' x '+P.find(y=>y.id==i).n).join(', '),qty=Object.values(cart).reduce((a,c)=>a+c,0);
 if(CFG.log)fetch(CFG.log,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'add',status:'Awaiting payment',ref:ref,name:v.name,phone:v.phone,email:v.email,address:v.addr,items:its,qty:qty,total:t})}).catch(function(){});
-const wa=String(b.whatsapp||'').replace(/\D/g,''),txt=encodeURIComponent('Hello EidWise, I placed order '+ref+' ('+its+', '+m(t)+'). Name: '+v.name+'. Delivery address: '+v.addr+'. I have paid.');
+const wa=String(b.whatsapp||'').replace(/\D/g,''),txt=encodeURIComponent('Hello EidWise, I placed order '+ref+' ('+its+', '+ng(t)+'). Name: '+v.name+'. Delivery address: '+v.addr+'. I have paid.');
 cart={};draw();$('fm').reset();$('dr').classList.remove('co');$('msg').hidden=true;
-$('pi').innerHTML='<b>Thank you! Order '+ref+' is saved.</b><br>To complete it, send <b>'+m(t)+'</b> by bank transfer to:<br>Bank: '+esc(b.bank)+'<br>Account number: <b>'+esc(b.acct)+'</b><br>Account name: '+esc(b.name)+'<br>Use <b>'+ref+'</b> as the payment reference. We confirm your order once the payment arrives.<br><button class="btn ghost" data-copy="'+esc(b.acct)+'">Copy account number</button>'+(wa?'<a class="btn" href="https://wa.me/'+wa+'?text='+txt+'" target="_blank" rel="noopener">Send proof on WhatsApp</a>':'');
+$('pi').innerHTML='<b>Thank you! Order '+ref+' is saved.</b><br>To complete it, send <b>'+ng(t)+'</b> by bank transfer to:<br>Bank: '+esc(b.bank)+'<br>Account number: <b>'+esc(b.acct)+'</b><br>Account name: '+esc(b.name)+'<br>Use <b>'+ref+'</b> as the payment reference. We confirm your order once the payment arrives.<br><button class="btn ghost" data-copy="'+esc(b.acct)+'">Copy account number</button>'+(wa?'<a class="btn" href="https://wa.me/'+wa+'?text='+txt+'" target="_blank" rel="noopener">Send proof on WhatsApp</a>':'');
 $('pi').hidden=false;
 return}
 if(typeof PaystackPop==='undefined'){say('The payment window could not load. Check your connection and try again.');return}
