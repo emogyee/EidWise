@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>EidWise admin</title>
+<style>
+:root{--bg:#FBF6EA;--s:#fff;--t:#1B2B25;--m:#4F6358;--b:#0F4C3A;--g:#A87B1E;--l:#E3D8BC;--bt:#FBF6EA;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0C1A15;--s:#14251E;--t:#F1EBDA;--m:#B5C4BB;--b:#E2BE6A;--g:#E2BE6A;--l:#284237;--bt:#0C1A15;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,sans-serif}
+.w{max-width:1100px;margin:0 auto;padding:16px 20px 48px}
+header{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:16px}
+h1{font:600 34px/1 Georgia,serif;margin:0;color:var(--b)}h2{font-size:18px;margin:0 0 8px}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+.bt{background:var(--b);color:var(--bt);border:0;border-radius:999px;padding:8px 16px;min-height:40px;font-weight:600}
+.gh{background:none;color:var(--t);border:1.5px solid var(--l);border-radius:999px;padding:8px 14px;min-height:40px}
+.c{background:var(--s);border:1px solid var(--l);border-radius:16px;padding:16px;margin-bottom:16px}
+small{color:var(--m)}
+input,select,textarea{width:100%;background:var(--bg);border:1.5px solid var(--l);border-radius:10px;padding:8px 10px;min-height:40px}
+label{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;font-weight:500}
+.pg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.pc{background:var(--s);border:1px solid var(--l);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.pc img,.pc .no{width:100%;aspect-ratio:1/1;object-fit:cover;background:var(--l);display:grid;place-items:center;color:var(--m)}
+.pc div{padding:12px;display:flex;flex-direction:column;gap:4px;flex:1}.pc .ac{flex-direction:row;gap:8px;flex:none;padding-top:0}
+.bd{font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;border:1.5px solid var(--l);align-self:flex-start}
+.ph{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.pi{width:96px}.pi img{width:96px;height:96px;object-fit:cover;border-radius:10px;border:2px solid var(--l);display:block}
+.pi span{display:flex;gap:4px;margin-top:4px}.pi button{flex:1;min-height:32px;border:1.5px solid var(--l);background:none;border-radius:8px;font-size:12px}
+dialog{background:var(--s);color:var(--t);border:1px solid var(--l);border-radius:16px;width:min(560px,94vw);padding:20px}
+:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+</style></head><body><div class="w">
+<header><h1>EidWise admin</h1>
+<div id="bar" hidden><button class="bt" id="nw">New product</button> <button class="gh" id="rf">Refresh</button> <button class="gh" id="so">Sign out</button></div></header>
+<form class="c" id="setup"><h2>Connect your sheet</h2>
+<p><small>Use the same web app URL and access code as your dashboard.</small></p>
+<label>Web app URL<input id="u" type="url" placeholder="https://script.google.com/macros/s/.../exec" required></label>
+<label>Access code<input id="c" type="password" autocomplete="current-password" required></label>
+<button class="bt" type="submit">Connect</button></form>
+<div id="app" hidden><div class="pg" id="pg"></div></div>
+<p id="msg" role="status"><small></small></p>
+
+<dialog id="dg"><form id="pf"><h2 id="ft">New product</h2>
+<label>Name<input id="nm" required maxlength="80"></label>
+<label>Category<input id="ct" list="cl" placeholder="Lighting, Hanging, Table, Gifts…"></label><datalist id="cl"></datalist>
+<label>Price in naira (₦)<input id="pr" type="number" min="0" step="1" required></label>
+<label>Description<textarea id="ds" rows="3"></textarea></label>
+<label>Status<select id="st"><option>Active</option><option>Sold out</option><option>Hidden</option></select></label>
+<h2>Photos</h2><p><small>The first photo is the main one. Photos are resized and saved to your Google Drive.</small></p>
+<div class="ph" id="ph"></div>
+<label>Add photos from your device<input id="fl" type="file" accept="image/*" multiple></label>
+<label>Or paste a photo link<span style="display:flex;gap:8px"><input id="lk" type="url" placeholder="https://..."><button type="button" class="gh" id="al">Add</button></span></label>
+<label>Drawing to show if there are no photos<select id="ar"><option>gift</option><option>garland</option><option>lantern</option><option>lights</option><option>banner</option><option>table</option></select></label>
+<button class="bt" type="submit" id="sv">Save product</button> <button class="gh" type="button" id="cn">Cancel</button></form></dialog>
+</div>
+<script>
+const $=i=>document.getElementById(i),N=n=>'₦'+Math.round(n).toLocaleString('en-NG'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let url=localStorage.getItem('ew-url')||'',code=sessionStorage.getItem('ew-code')||'',rows=[],cur=0,ph=[];
+const say=t=>{$('msg').firstChild.textContent=t},view=()=>{const on=!!(url&&code);$('setup').hidden=on;$('app').hidden=!on;$('bar').hidden=!on};
+const post=async b=>(await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({...b,code})})).json();
+function out(){code='';sessionStorage.removeItem('ew-code');view()}
+async function load(){
+try{const d=await(await fetch(url+'?action=products_all&code='+encodeURIComponent(code))).json();
+if(d.error){say(d.error==='denied'?'Access code not accepted.':d.error);if(d.error==='denied')out();return}
+rows=d.products;draw();say(rows.length?'':'No products yet. Click New product.')}
+catch(e){say('Could not reach your sheet. Check the web app URL, and that the script is deployed for Anyone.')}}
+function draw(){
+$('cl').innerHTML=[...new Set(rows.map(p=>p.category))].map(c=>`<option value="${esc(c)}">`).join('');
+$('pg').innerHTML=rows.map(p=>`<div class="pc">${p.photos[0]?`<img src="${esc(p.photos[0])}" alt="">`:'<div class="no">No photo</div>'}<div><b>${esc(p.name)}</b><span>${N(p.price)}</span><span class="bd">${esc(p.status)}</span></div><div class="ac"><button class="gh" data-ed="${esc(p.id)}">Edit</button><button class="gh" data-dl="${esc(p.id)}">Delete</button></div></div>`).join('')}
+function rph(){$('ph').innerHTML=ph.map((x,i)=>`<div class="pi"><img src="${esc(x.u)}" alt="Photo ${i+1}"><span>${i?`<button type="button" data-mv="${i}" aria-label="Make photo ${i+1} the first photo">First</button>`:''}<button type="button" data-rm="${i}" aria-label="Remove photo ${i+1}">Remove</button></span></div>`).join('')}
+function form(p){cur=p?+p.id:0;$('ft').textContent=p?'Edit product':'New product';
+$('nm').value=p?p.name:'';$('ct').value=p?p.category:'';$('pr').value=p?p.price:'';$('ds').value=p?p.description:'';$('st').value=p?p.status:'Active';$('ar').value=p?p.art:'gift';
+ph=(p?p.photos:[]).map(u=>({u}));rph();$('dg').showModal()}
+const shrink=f=>new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const k=Math.min(1,1000/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.85).split(',')[1])};im.onerror=()=>no(new Error('Could not read one of the photos'));im.src=u});
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.ed)form(rows.find(p=>String(p.id)===d.ed));
+else if(d.dl){const p=rows.find(x=>String(x.id)===d.dl);if(confirm('Delete "'+p.name+'"? This cannot be undone.')){try{await post({action:'product_delete',id:p.id});await load();say('Deleted.')}catch(err){say('Could not delete: '+err.message)}}}
+else if(d.rm){ph.splice(+d.rm,1);rph()}
+else if(d.mv){const[x]=ph.splice(+d.mv,1);ph.unshift(x);rph()}});
+$('fl').onchange=e=>{[...e.target.files].forEach(f=>ph.push({f,u:URL.createObjectURL(f)}));e.target.value='';rph()};
+$('al').onclick=()=>{const v=$('lk').value.trim();if(/^https?:\/\//.test(v)){ph.push({u:v});$('lk').value='';rph()}};
+$('pf').onsubmit=async e=>{e.preventDefault();$('sv').disabled=true;
+try{const photos=[];
+for(let i=0;i<ph.length;i++){const x=ph[i];if(x.f){say('Uploading photo '+(i+1)+' of '+ph.length+'…');const r=await post({action:'upload',name:'p'+Date.now()+'-'+i+'.jpg',data:await shrink(x.f)});if(!r.url)throw new Error(r.error||'photo upload failed');photos.push(r.url)}else photos.push(x.u)}
+say('Saving…');const r=await post({action:'product_save',product:{id:cur||undefined,name:$('nm').value.trim(),category:$('ct').value.trim(),price:+$('pr').value||0,description:$('ds').value.trim(),photos,art:$('ar').value,status:$('st').value}});
+if(r.error)throw new Error(r.error);$('dg').close();await load();say('Saved. It shows on your store within a minute.')}
+catch(err){say('Could not save: '+err.message)}$('sv').disabled=false};
+$('cn').onclick=()=>$('dg').close();$('nw').onclick=()=>form();$('rf').onclick=load;$('so').onclick=out;
+$('setup').onsubmit=e=>{e.preventDefault();const v=$('u').value.trim();if(!/^https:\/\/script\.google\.com\//.test(v)){say('Paste the web app URL. It starts with https://script.google.com/');return}
+url=v;code=$('c').value;localStorage.setItem('ew-url',v);sessionStorage.setItem('ew-code',code);view();load()};
+$('u').value=url;view();if(url&&code)load();
+</script></body></html>
