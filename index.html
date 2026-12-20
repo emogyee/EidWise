@@ -151,7 +151,7 @@ const P=[
 {id:1,n:'13 ft gold twinkle star garland',c:'Hanging',p:10000,d:'Glitter stars and moons on a 13 ft hanging string, for Eid, Ramadan, birthdays and baby showers.',a:'garland',imgs:IMGS,s:'Active'}
 ];
 const $=i=>document.getElementById(i), ng=n=>'₦'+n.toLocaleString('en-NG'),m=n=>CFG.show==='USD'?'$'+(n/CFG.rate).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):ng(n);
-const CFG={key:'sk_test_568f9315466ad8da57f1f30567d84e90ca2db287',cur:'NGN',show:'USD',rate:1400,log:'https://script.google.com/macros/s/AKfycbzaUPEOlErYgEC_EhnddbjxLuBpIZ3unH9ZKJZuR7e7Tf-7bj8xeqsb1XCtQ5HbYmpKvw/exec',pay:'paystack',bank:{bank:'',acct:'',name:'',whatsapp:''}};
+const CFG={key:'sk_test_3dfe36f9f11d995de3f8db2b294bc5c3bd6e9a28',cur:'NGN',show:'USD',rate:1400,log:'https://script.google.com/macros/s/AKfycbzaUPEOlErYgEC_EhnddbjxLuBpIZ3unH9ZKJZuR7e7Tf-7bj8xeqsb1XCtQ5HbYmpKvw/exec',pay:'paystack',bank:{bank:'',acct:'',name:'',whatsapp:''}};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let cart={}, f='All', last=null;
 try{const s=JSON.parse(localStorage.getItem('ew-cart')||'{}');P.forEach(x=>{if(Number.isInteger(s[x.id])&&s[x.id]>0)cart[x.id]=Math.min(s[x.id],99)})}catch(e){}
